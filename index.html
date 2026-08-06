@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Kit de Imprensa · Dalton Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0A0E24;
+      color: #C6D0E2;
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(198, 208, 226, 0.04);
+      border: 1px solid rgba(198, 208, 226, 0.12);
+      border-radius: 16px;
+      padding: 48px 40px;
+      text-align: center;
+    }
+    .brand {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #6FBFCE;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: 26px;
+      font-weight: 300;
+      color: #EAEFF7;
+      margin-bottom: 8px;
+    }
+    .sub {
+      font-size: 14px;
+      font-weight: 300;
+      color: rgba(198, 208, 226, 0.65);
+      margin-bottom: 32px;
+    }
+    input[type="password"] {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(198, 208, 226, 0.2);
+      background: rgba(10, 14, 36, 0.8);
+      color: #EAEFF7;
+      font-family: inherit;
+      font-size: 15px;
+      outline: none;
+      margin-bottom: 14px;
+      text-align: center;
+      letter-spacing: 0.08em;
+    }
+    input[type="password"]:focus { border-color: #6FBFCE; }
+    button {
+      width: 100%;
+      padding: 14px 16px;
+      border: none;
+      border-radius: 10px;
+      background: #6FBFCE;
+      color: #0A0E24;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    button:hover { opacity: 0.88; }
+    button:disabled { opacity: 0.5; cursor: wait; }
+    .status {
+      margin-top: 16px;
+      font-size: 13px;
+      min-height: 18px;
+      color: rgba(198, 208, 226, 0.65);
+    }
+    .status.error { color: #E29A9A; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">Dalton Lab</div>
+    <h1>Kit de Imprensa</h1>
+    <p class="sub">Material de acesso restrito. Digite a senha recebida para abrir o documento.</p>
+    <form id="gate">
+      <input type="password" id="pw" placeholder="Senha" autocomplete="off" autofocus required>
+      <button type="submit" id="btn">Acessar o kit</button>
+    </form>
+    <p class="status" id="status"></p>
+  </main>
+  <script>
+    const encPromise = fetch('kit.enc').then(r => {
+      if (!r.ok) throw new Error('fetch');
+      return r.arrayBuffer();
+    });
+
+    const form = document.getElementById('gate');
+    const pwInput = document.getElementById('pw');
+    const btn = document.getElementById('btn');
+    const status = document.getElementById('status');
+
+    async function decrypt(pass, buf) {
+      const bytes = new Uint8Array(buf);
+      const salt = bytes.slice(0, 16);
+      const iv = bytes.slice(16, 28);
+      const ct = bytes.slice(28);
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']
+      );
+      const key = await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' },
+        keyMaterial, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
+      );
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+      return new TextDecoder().decode(pt);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      status.classList.remove('error');
+      status.textContent = 'Abrindo o kit...';
+      try {
+        const buf = await encPromise;
+        const html = await decrypt(pwInput.value, buf);
+        document.open();
+        document.write(html);
+        document.close();
+      } catch (err) {
+        btn.disabled = false;
+        status.classList.add('error');
+        status.textContent = err.message === 'fetch'
+          ? 'Erro ao carregar o documento. Recarregue a página.'
+          : 'Senha incorreta. Tente novamente.';
+        pwInput.select();
+      }
+    });
+  </script>
+</body>
+</html>
